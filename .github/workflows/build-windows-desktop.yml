@@ -2,7 +2,6 @@ name: Build Windows (desktop window edition)
 on:
   push:
     branches: [desktop-window]
-    tags: ['desktop-*']
   workflow_dispatch:
 permissions:
   contents: write
@@ -139,19 +138,24 @@ jobs:
           name: smoke-screenshot
           path: dist/smoke-screenshot.png
 
-      ###########################################
-      # Release (only when a desktop-* tag is pushed)
-      ###########################################
+      ###########################################################
+      # Release: when .github/desktop-release-tag names a tag that has no
+      # release yet, publish one for this commit (tags can't be pushed here).
+      ###########################################################
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/desktop-')
+        if: github.ref == 'refs/heads/desktop-window'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $tag = (Get-Content .github\desktop-release-tag -Raw).Trim()
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { "Release $tag already exists, nothing to publish"; exit 0 }
           $installer = Get-ChildItem dist\Tribler_*.exe | Select-Object -First 1
           $portable = "dist\Tribler-$env:GITHUB_TAG-portable.zip"
           Compress-Archive -Path dist\tribler\* -DestinationPath $portable
-          gh release create "$env:GITHUB_REF_NAME" $installer.FullName $portable `
-            --repo "$env:GITHUB_REPOSITORY" `
+          gh release create $tag $installer.FullName $portable `
+            --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" `
             --title "Tribler $env:GITHUB_TAG (専用ウィンドウ版)" `
             --notes-file .github/desktop-release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit 1 }
