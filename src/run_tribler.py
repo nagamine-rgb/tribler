@@ -228,6 +228,103 @@ def open_webbrowser_tab(url: str) -> None:
         webbrowser.open_new_tab(url)
 
 
+WINDOW_URL_ENV = "TRIBLER_WINDOW_URL"
+WINDOW_STORAGE_ENV = "TRIBLER_WINDOW_STORAGE"
+WINDOW_TITLE = "Tribler"
+
+
+def native_window_available() -> bool:
+    """
+    Whether the GUI can be shown in its own native window (pywebview) instead of a browser tab.
+
+    Set the environment variable ``TRIBLER_BROWSER_UI=1`` to always use the browser.
+    """
+    if os.environ.get("TRIBLER_BROWSER_UI"):
+        return False
+    try:
+        import webview  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def open_ui(url: str, config: TriblerConfigManager) -> None:
+    """
+    Show the GUI: in a native window when possible, otherwise in a browser tab.
+
+    The window runs in its own process, because the GUI toolkit needs the main thread, which belongs to asyncio here.
+    Closing the window keeps Tribler running in the tray, just like closing the browser tab did.
+    """
+    if not native_window_available():
+        open_webbrowser_tab(url)
+        return
+
+    import subprocess
+
+    command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.abspath(__file__)]
+    env = dict(os.environ)
+    # Passed through the environment (not the command line) so the API key does not show up in process listings.
+    env[WINDOW_URL_ENV] = url
+    env[WINDOW_STORAGE_ENV] = str(Path(config.get("state_dir")) / "webview")
+    try:
+        subprocess.Popen(command, env=env)  # noqa: S603
+    except OSError:
+        logger.exception("Could not start the Tribler window, falling back to the browser")
+        open_webbrowser_tab(url)
+
+
+def focus_existing_window() -> bool:
+    """
+    Windows only: if a Tribler window is already open, bring it to the front.
+
+    :returns: True if another window instance is running (whether or not it could be focused).
+    """
+    import win32api
+    import win32con
+    import win32event
+    import win32gui
+    import winerror
+
+    # Keep a reference for the lifetime of the process: the mutex is released when the handle is closed.
+    global _window_mutex  # noqa: PLW0603
+    _window_mutex = win32event.CreateMutex(None, False, "Local\\TriblerNativeWindow")
+    if win32api.GetLastError() != winerror.ERROR_ALREADY_EXISTS:
+        return False
+
+    def visit(hwnd: int, _: object) -> bool:
+        if win32gui.GetWindowText(hwnd) == WINDOW_TITLE and win32gui.GetClassName(hwnd).startswith("WindowsForms"):
+            if win32gui.IsIconic(hwnd):
+                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+            with suppress(Exception):
+                win32gui.SetForegroundWindow(hwnd)
+            return False
+        return True
+
+    with suppress(Exception):
+        win32gui.EnumWindows(visit, None)
+    return True
+
+
+_window_mutex = None
+
+
+def run_native_window(url: str, storage_path: str) -> None:
+    """
+    Show the web GUI in a native window (WebView2 on Windows). Blocks until the window is closed.
+    """
+    import webview
+
+    if sys.platform == "win32" and focus_existing_window():
+        return
+
+    webview.settings["ALLOW_DOWNLOADS"] = True  # "Export torrent" saves a file
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(800, 500), text_select=True)
+    Path(storage_path).mkdir(parents=True, exist_ok=True)
+    # Not private: the GUI keeps column, sorting and language choices in the browser storage.
+    webview.start(private_mode=False, storage_path=storage_path)
+
+
 def recolor_tray_icon(pil_icon: Image, rgb_code: str) -> Image:
     """
     Use the given RGB code to recolor the image.
@@ -296,7 +393,7 @@ def spawn_tray_icon(session: Session, config: TriblerConfigManager) -> Icon:
     api_port = session.rest_manager.get_api_port()
     url = f"http://{config.get('api/http_host')}:{api_port}/ui/#/downloads/all?key={config.get('api/key')}"
     labels = get_tray_labels(config)
-    menu = (pystray.MenuItem(lambda _: labels["Open"], lambda: open_webbrowser_tab(url)),
+    menu = (pystray.MenuItem(lambda _: labels["Open"], lambda: open_ui(url, config)),
             pystray.MenuItem(lambda _: labels["Quit"], session.shutdown_event.set))
     icon = pystray.Icon("Tribler", icon=image, title="Tribler", menu=menu)
 
@@ -308,7 +405,7 @@ def spawn_tray_icon(session: Session, config: TriblerConfigManager) -> Icon:
 
     config.add_trigger("ui", update_language)
     if not config.get("start_minimized"):
-        open_webbrowser_tab(url)
+        open_ui(url, config)
     if sys.platform == "darwin":
         icon.run_detached(None)
         asyncio.ensure_future(mac_event_loop())  # noqa: RUF006
@@ -343,7 +440,7 @@ async def main() -> bool:
                                  or (initial_message is not None
                                     and json.loads(initial_message).get("sessions", "0") == "0"
                                     and config.get("libtorrent/ask_download_settings"))):
-                open_webbrowser_tab(server_url + f"/ui/#/downloads/all?key={config.get('api/key')}")
+                open_ui(server_url + f"/ui/#/downloads/all?key={config.get('api/key')}", config)
             # Block this process until our download has been delivered.
             if torrent_uri:
                 logger.info("Starting torrent using existing core")
@@ -372,6 +469,10 @@ async def main() -> bool:
 
 
 if __name__ == "__main__":
+    if os.environ.get(WINDOW_URL_ENV):
+        # Started by ``open_ui``: this process only shows the window, the core is already running.
+        run_native_window(os.environ[WINDOW_URL_ENV], os.environ.get(WINDOW_STORAGE_ENV, "webview"))
+        sys.exit(0)
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     __restart = True

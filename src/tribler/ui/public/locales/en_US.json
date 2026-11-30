@@ -447,5 +447,8 @@
     "VideoPlayer": "Video player",
     "TorrentFreeSpace": "Torrent: {{size}}. Free space: {{free}}.",
     "Open": "Open",
-    "Quit": "Quit"
+    "Quit": "Quit",
+    "Loading": "Loading...",
+    "OpenFolder": "Open folder",
+    "ToastErrorOpenFolder": "Failed to open folder."
 }

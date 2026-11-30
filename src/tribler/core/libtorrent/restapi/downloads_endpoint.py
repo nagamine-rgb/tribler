@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import os
+import subprocess
+import sys
 from asyncio import get_event_loop, shield, to_thread
 from binascii import hexlify, unhexlify
 from pathlib import Path
@@ -89,6 +92,7 @@ class DownloadsEndpoint(RESTEndpoint):
             web.delete("/{infohash}/trackers", self.remove_tracker),
             web.put("/{infohash}/tracker_force_announce", self.tracker_force_announce),
             web.get("/{infohash}/files", self.get_files),
+            web.put("/{infohash}/open_folder", self.open_folder),
             web.put("/{infohash}/rename/{fileindex}", self.rename_file),
             web.get("/{infohash}/stream/{fileindex}", self.stream),
             web.get("/{infohash}/transcode/{fileindex}", self.transcode),
@@ -1017,6 +1021,78 @@ class DownloadsEndpoint(RESTEndpoint):
             "infohash": request.match_info["infohash"],
             "files": self.get_files_info_json(download)
         })
+
+    @staticmethod
+    def _find_content_path(download: Download) -> Path | None:
+        """
+        Find where the content of a download currently lives on disk.
+
+        Completed downloads may have been moved to the "move after completion" directory, so look there first.
+        Falls back to the containing directory if the content itself does not exist (yet).
+        """
+        name = download.get_def().name
+        directories = [download.config.get_completed_dir(), download.config.get_dest_dir()]
+        candidates = [Path(d) / name for d in directories if d]
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+        for d in directories:
+            if d and Path(d).is_dir():
+                return Path(d)
+        return None
+
+    @staticmethod
+    def _reveal_in_file_manager(path: Path) -> None:
+        """
+        Open the system file manager at the given path. Files are shown selected inside their folder.
+        Arguments are passed as a list (no shell), so the path can never be interpreted as a command.
+        """
+        is_file = path.is_file()
+        if sys.platform == "win32":
+            if is_file:
+                subprocess.Popen(["explorer", f"/select,{path}"])  # noqa: S603, S607
+            else:
+                os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(path)] if is_file else ["open", str(path)])  # noqa: S603
+        else:
+            subprocess.Popen(["xdg-open", str(path.parent if is_file else path)])  # noqa: S603, S607
+
+    @docs(
+        tags=["Libtorrent"],
+        summary="Open the folder containing the content of a download in the system file manager.",
+        parameters=[{
+            "in": "path",
+            "name": "infohash",
+            "description": "Infohash of the download whose folder should be opened",
+            "type": "string",
+            "required": True
+        }],
+        responses={
+            200: {"schema": schema(OpenFolderResponse={"opened": Boolean, "path": String})},
+            404: {"schema": schema(OpenFolderErrorResponse={"error": "any failures that may have occurred"})}
+        }
+    )
+    async def open_folder(self, request: Request) -> RESTResponse:
+        """
+        Open the folder containing the content of a download in the system file manager.
+        Only paths that belong to the download itself are ever opened.
+        """
+        infohash = unhexlify(request.match_info["infohash"])
+        download = self.download_manager.get_download(infohash)
+        if not download:
+            return DownloadsEndpoint.return_404()
+
+        path = self._find_content_path(download)
+        if path is None:
+            return DownloadsEndpoint.return_404("the download folder does not exist")
+
+        try:
+            self._reveal_in_file_manager(path)
+        except OSError as e:
+            return RESTResponse({"error": {"handled": True, "message": str(e)}}, status=HTTP_INTERNAL_SERVER_ERROR)
+
+        return RESTResponse({"opened": True, "path": str(path)})
 
     def _get_extended_status(self, download: Download) -> DownloadStatus:
         """

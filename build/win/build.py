@@ -53,6 +53,10 @@ def get_freeze_build_options():
     if platform.system() == 'Linux':
         included_packages.append("gi")
 
+    if platform.system() == 'Windows':
+        # Native window (WebView2) for the GUI, see run_native_window() in run_tribler.py
+        included_packages += ["webview", "clr_loader", "pythonnet", "bottle", "proxy_tools"]
+
     # These files will be included in the build
     included_files = [
         ("src/tribler/ui/public", "lib/tribler/ui/public"),

@@ -1,0 +1,135 @@
+name: Build Windows (desktop window edition)
+on:
+  push:
+    branches: [desktop-window]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      ########################################
+      # NSIS installer (same as upstream)    #
+      ########################################
+      - name: Install NSIS
+        run: |
+          Invoke-WebRequest -UserAgent "Wget" -Uri https://sourceforge.net/projects/nsis/files/NSIS%203/3.12/nsis-3.12.zip/download -OutFile C:\WINDOWS\Temp\nsis-3.12.zip
+          Expand-Archive -LiteralPath "C:\WINDOWS\Temp\nsis-3.12.zip" -DestinationPath "C:\WINDOWS\Temp\unzip-nsis-3.12"
+          Move-Item -Path "C:\WINDOWS\Temp\unzip-nsis-3.12\nsis-3.12" -Destination "C:\Program Files (x86)\NSIS"
+      - name: Check out SimpleFC repository
+        uses: actions/checkout@v6
+        with:
+          repository: mazinsw/SimpleFC
+      - name: Build SimpleFC NSIS Plugin
+        run: |
+          copy "bin\x86-unicode\SimpleFC.dll" "C:\Program Files (x86)\NSIS\Plugins\x86-unicode\SimpleFC.dll"
+      - name: Check out nsProcess repository
+        uses: actions/checkout@v6
+        with:
+          repository: simdsoft/nsProcess
+          submodules: 'true'
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+      - name: Build nsProcess NSIS Plugin
+        run: |
+          cd nsProcess
+          msbuild nsProcess.vcxproj /p:PlatformToolset=v143 /p:Configuration="Release UNICODE"
+          copy "Release UNICODE\nsProcess.dll" "C:\Program Files (x86)\NSIS\Plugins\x86-unicode\nsProcess.dll"
+          cd ../Include
+          New-Item -ItemType Directory -Force -Path "C:\Program Files (x86)\NSIS\Include"
+          copy nsProcess.nsh "C:\Program Files (x86)\NSIS\Include\nsProcess.nsh"
+
+      #######################
+      # Package preparation #
+      #######################
+      - name: Check-out repository
+        uses: actions/checkout@v6
+        with:
+          submodules: 'true'
+          fetch-depth: 0
+      - name: Remove test files
+        shell: bash
+        run: |
+          rm -rf doc scripts src/run_unit_tests.py src/tribler/test_integration src/tribler/test_unit
+          rm -rf pyipv8/doc pyipv8/scripts pyipv8/stresstest pyipv8/systemd pyipv8/ipv8/test
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Dependencies
+        run: |
+          pip install --upgrade -r build/requirements.txt
+      - name: Setup npm
+        uses: actions/setup-node@v6
+      - name: Build npm
+        shell: bash
+        run: |
+          cd src/tribler/ui/
+          npm install
+          npm run build
+          rm -rf node_modules
+      - name: Determine release tag
+        shell: bash
+        run: |
+          TAG=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo v8.0.0)
+          echo "GITHUB_TAG=${TAG#v}-desktop" >> $GITHUB_ENV
+
+      ##########
+      # Build  #
+      ##########
+      - name: Build Executables
+        env:
+          SKIP_SIGNING_TRIBLER_BINARIES: '1'
+        run: |
+          ./build/win/makedist_win.bat
+      - name: List output
+        shell: bash
+        run: ls -la dist dist/tribler | head -40
+
+      #############################################
+      # Smoke test: does the native window open?  #
+      #############################################
+      - name: Smoke test
+        shell: pwsh
+        env:
+          TSTATEDIR: ${{ runner.temp }}\tstate
+          CORE_API_KEY: smoketest
+          CORE_API_PORT: '8085'
+        run: |
+          $p = Start-Process -FilePath "dist\tribler\tribler.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            $win = Get-Process | Where-Object { $_.MainWindowTitle -eq 'Tribler' }
+            if ($win) { $ok = $true; break }
+          }
+          try { $api = Invoke-RestMethod -Uri "http://localhost:8085/api/downloads" -Headers @{"X-Api-Key"="smoketest"}; "API OK: $($api | ConvertTo-Json -Compress)" } catch { "API FAILED: $_" }
+          Start-Sleep -Seconds 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("dist\smoke-screenshot.png")
+          Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String | Write-Host
+          Get-Process tribler -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { Write-Error "Native Tribler window did not appear"; exit 1 }
+          "Native window appeared"
+
+      - name: Upload installer
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tribler-desktop-installer
+          path: dist/*.exe
+      - name: Upload portable folder
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tribler-desktop-portable
+          path: dist/tribler
+      - name: Upload smoke test screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshot
+          path: dist/smoke-screenshot.png

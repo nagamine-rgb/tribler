@@ -192,6 +192,14 @@ export class TriblerService {
         }
     }
 
+    async openDownloadFolder(infohash: string): Promise<undefined | ErrorDict | boolean> {
+        try {
+            return (await this.http.put(`/downloads/${infohash}/open_folder`)).data.opened;
+        } catch (error) {
+            return formatAxiosError(error as Error | AxiosError);
+        }
+    }
+
     async updateQueuePosition(infohash: string, operation: QueueOperation): Promise<undefined | ErrorDict | boolean> {
         try {
             return (await this.http.patch(`/downloads/${infohash}`, {queue_position: operation})).data.modified;

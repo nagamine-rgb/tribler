@@ -10,12 +10,11 @@ import {ColumnDef} from "@tanstack/react-table";
 import {Card, CardHeader} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from "@/components/ui/resizable";
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "react-hot-toast";
 import {useTranslation} from "react-i18next";
 import {useLocation} from "react-router-dom";
 import {useInterval} from "@/hooks/useInterval";
-import {usePrevious} from "@/hooks/usePrevious";
 import {useResizeObserver} from "@/hooks/useResizeObserver";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {Button} from "@/components/ui/button";
@@ -292,17 +291,36 @@ function Progress({progress, color}: {progress: number; color: string}) {
     );
 }
 
+// Last known download list, shared by all download tabs. Switching tabs (or coming back from another page)
+// shows this immediately instead of an empty or stale list while the next request is in flight.
+let downloadsCache: Download[] | undefined = undefined;
+
+const POLL_INTERVAL_MS = 3000;
+// After a user action, the core needs a moment to apply it. Refresh a few times so the change shows up quickly.
+const ACTION_REFRESH_DELAYS_MS = [150, 700, 2000];
+
 export default function Downloads({statusFilter}: {statusFilter: number[]}) {
     const {t} = useTranslation();
     const location = useLocation();
 
     const [filters, setFilters] = useState<{id: string; value: string}[]>([]);
-    const [downloads, setDownloads] = useState<Download[]>([]);
+    const [allDownloads, setAllDownloads] = useState<Download[]>(downloadsCache ?? []);
+    const [loaded, setLoaded] = useState<boolean>(downloadsCache !== undefined);
+    const downloads = useMemo(
+        () => allDownloads.filter((download) => statusFilter.includes(download.status_code)),
+        [allDownloads, statusFilter]
+    );
     const [selectedDownloads, _setSelectedDownloads] = useState<Download[]>([]);
     const [debouncedSelectedDownload, setDebouncedSelectedDownload] = useState<Download | undefined>(undefined);
     const [debounceTimeout, setDebounceTimeout] = useState<ReturnType<typeof setTimeout>>(setTimeout(() => {}, 0));
 
-    const prevSelectedDownloads = usePrevious(selectedDownloads);
+    // Every request gets a sequence number. A response is dropped if a newer one was already applied,
+    // so a slow, older request can never overwrite fresher data.
+    const requestSeq = useRef(0);
+    const appliedSeq = useRef(0);
+    const refreshTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+    const eventRefreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
     const selectedDownloadsRef = useRef<Download[]>(selectedDownloads);
     // We need the useCallback hook here to avoid an infinite refresh loop
     const setSelectedDownloads = useCallback(
@@ -314,12 +332,26 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
     );
 
     useInterval(() => {
+        // Don't keep the core busy while the window is minimized or hidden.
+        if (document.hidden) return;
         updateDownloads();
-    }, 5000);
+    }, POLL_INTERVAL_MS);
 
     useEffect(() => {
         updateDownloads();
     }, [location]);
+
+    useEffect(() => {
+        const onVisible = () => {
+            if (!document.hidden) updateDownloads();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            refreshTimers.current.forEach(clearTimeout);
+            clearTimeout(eventRefreshTimer.current);
+        };
+    }, []);
 
     useEffect(() => {
         if (selectedDownloads.length != 1){
@@ -347,22 +379,24 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
 
     useEffect(() => {
         // Ensure selectedDownloads is updated. This should happen after updateDownloads finishes.
-        const infohashes = selectedDownloads.map((download) => download.infohash);
+        const infohashes = selectedDownloadsRef.current.map((download) => download.infohash);
         setSelectedDownloads(downloads.filter((download) => infohashes.includes(download.infohash)));
     }, [downloads]);
 
     async function updateDownloads(infohashes: string[] | undefined = undefined) {
-        let infohash = selectedDownloads.length === 1 ? selectedDownloads[0].infohash : "";
+        const selected = selectedDownloadsRef.current;
+        let infohash = selected.length === 1 ? selected[0].infohash : "";
         if (infohashes) infohash = infohashes[0] ?? "";
 
+        const seq = ++requestSeq.current;
         // Don't bother the user on error, just try again later.
         const response = await triblerService.getDownloads(infohash, !!infohash, !!infohash, !!infohash);
+        if (seq < appliedSeq.current) return;
         if (response !== undefined && !isErrorDict(response)) {
-            setDownloads(
-                response.filter((download: Download) => {
-                    return statusFilter.includes(download.status_code);
-                })
-            );
+            appliedSeq.current = seq;
+            downloadsCache = response;
+            setAllDownloads(response);
+            setLoaded(true);
         }
         if (triblerService.cliErrors > 0){
             triblerService.emptyCLIStartDownloadErrors().then(r => {
@@ -372,25 +406,25 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
         }
     }
 
+    function refreshAfterAction() {
+        refreshTimers.current.forEach(clearTimeout);
+        refreshTimers.current = ACTION_REFRESH_DELAYS_MS.map((delay) => setTimeout(() => updateDownloads(), delay));
+    }
+
     useEffect(() => {
-        (async () => {
-            triblerService.addEventListener("torrent_status_changed", OnEvent);
-        })();
+        triblerService.addEventListener("torrent_status_changed", OnEvent);
+        triblerService.addEventListener("torrent_finished", OnEvent);
         return () => {
-            (async () => {
-                triblerService.removeEventListener("torrent_status_changed", OnEvent);
-            })();
+            triblerService.removeEventListener("torrent_status_changed", OnEvent);
+            triblerService.removeEventListener("torrent_finished", OnEvent);
         };
     }, []);
 
-    const OnEvent = (event: MessageEvent) => {
-        // If the status of a selected download changes, update downloads immediately.
-        const message = JSON.parse(event.data);
-        const infohashes = selectedDownloadsRef.current.map((download) => download.infohash);
-        if (infohashes.includes(message.infohash)) {
-            // We need to use the infohashes from the ref or updateDownloads will run without the infohash filter
-            updateDownloads(infohashes);
-        }
+    const OnEvent = () => {
+        // Any download changed state (started, paused, finished, ...): refresh the list right away.
+        // Several events often arrive at once, so they are bundled into a single request.
+        clearTimeout(eventRefreshTimer.current);
+        eventRefreshTimer.current = setTimeout(() => updateDownloads(), 200);
     };
 
     // We're not getting resize event for elements within ResizeablePanel, so we track the ResizablePanel itself.
@@ -407,7 +441,7 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
                                     selectedDownloads={selectedDownloads.filter(
                                         (d) => d.status_code !== StatusCode.LOADING
                                     )}
-                                    onClick={() => setTimeout(updateDownloads, 100)}
+                                    onClick={refreshAfterAction}
                                 />
                             </div>
                             <div>
@@ -442,6 +476,12 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
                                     filters={filters}
                                     allowMultiSelect={true}
                                     onSelectedRowsChange={setSelectedDownloads}
+                                    onRowDoubleClick={(download) =>
+                                        triblerService.openDownloadFolder(download.infohash).then((response) => {
+                                            if (response === undefined || isErrorDict(response))
+                                                toast.error(t("ToastErrorOpenFolder"));
+                                        })
+                                    }
                                     style={{
                                         maxHeight: (parentRect?.height ?? 50) - 50,
                                         height: (parentRect?.height ?? 50) - 50,
@@ -450,13 +490,14 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
                                     storeSortingState="download-sorting"
                                     rowId={(row) => row.infohash}
                                     selectOnRightClick={true}
+                                    loading={!loaded}
                                 />
                             </ContextMenuTrigger>
                             <ActionMenu
                                 selectedDownloads={selectedDownloads.filter(
                                     (d) => d.status_code !== StatusCode.LOADING
                                 )}
-                                onClick={() => setTimeout(updateDownloads, 100)}
+                                onClick={refreshAfterAction}
                             />
                         </ContextMenu>
                     </Card>

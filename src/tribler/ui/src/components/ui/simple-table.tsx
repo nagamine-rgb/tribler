@@ -289,6 +289,7 @@ interface ReactTableProps<T extends object> {
     initialState?: InitialTableState;
     className?: string;
     style?: React.CSSProperties;
+    loading?: boolean;
 }
 
 function SimpleTable<T extends object>({
@@ -312,6 +313,7 @@ function SimpleTable<T extends object>({
     initialState,
     className,
     style,
+    loading,
 }: ReactTableProps<T>) {
     const [pagination, setPagination] = useState<PaginationState>({
         pageIndex: pageIndex ?? 0,
@@ -627,7 +629,14 @@ function SimpleTable<T extends object>({
                         ) : (
                             <TableRow>
                                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                                    {t("NoResults")}
+                                    {loading ? (
+                                        <span className="inline-flex items-center gap-2">
+                                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                            {t("Loading")}
+                                        </span>
+                                    ) : (
+                                        t("NoResults")
+                                    )}
                                 </TableCell>
                             </TableRow>
                         )}

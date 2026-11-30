@@ -11,6 +11,7 @@ import {
     Bot,
     CheckCheckIcon,
     Clapperboard,
+    FolderOpen,
     ExternalLinkIcon,
     HeartHandshake,
     Pause,
@@ -99,6 +100,15 @@ function recheckDownloads(selectedDownloads: Download[], t: TFunction) {
         await triblerService
             .recheckDownload(download.infohash)
             .then((response) => handleError(response, t("ToastErrorDownloadCheck"), t("ToastErrorGenNetworkErr")));
+    });
+}
+
+function openFolders(selectedDownloads: Download[], t: TFunction) {
+    // Opening dozens of Explorer windows at once is never what you want.
+    selectedDownloads.slice(0, 5).forEach(async (download) => {
+        await triblerService
+            .openDownloadFolder(download.infohash)
+            .then((response) => handleError(response, t("ToastErrorOpenFolder"), t("ToastErrorGenNetworkErr")));
     });
 }
 
@@ -232,6 +242,16 @@ export function ActionButtons({selectedDownloads, onClick}: {selectedDownloads: 
                     </Button>
                 </EasyTooltip>
 
+                <EasyTooltip content={t("OpenFolder")}>
+                    <Button
+                        variant="outline"
+                        className="h-8 w-8 p-0"
+                        onClick={() => openFolders(selectedDownloads, t)}
+                        disabled={selectedDownloads.length < 1}>
+                        <FolderOpen className="h-4 w-4" />
+                    </Button>
+                </EasyTooltip>
+
                 <EasyTooltip content={t("Remove")}>
                     <Button
                         variant="outline"
@@ -349,6 +369,14 @@ export function ActionMenu({selectedDownloads, onClick}: {selectedDownloads: Dow
                     disabled={selectedDownloads.length !== 1 || selectedDownloads[0].streamable !== true}>
                     <Clapperboard className="w-4 mx-2" />
                     {t("Stream")}
+                </ContextMenuItem>
+                <ContextMenuItem
+                    inset
+                    className="hover:bg-neutral-200 dark:hover:bg-neutral-800"
+                    onClick={() => openFolders(selectedDownloads, t)}
+                    disabled={selectedDownloads.length < 1}>
+                    <FolderOpen className="w-4 mx-2" />
+                    {t("OpenFolder")}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuItem

@@ -822,6 +822,80 @@ class TestDownloadsEndpoint(TestBase):
         self.assertEqual("01" * 20, response_body_json["infohash"])
         self.assertEqual(6, len(response_body_json["files"]))
 
+    async def test_open_folder_no_download(self) -> None:
+        """
+        Test if a graceful error is returned when no download is found.
+        """
+        self.download_manager.get_download = Mock(return_value=None)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {}, {"infohash": "01" * 20})
+
+        response = await self.endpoint.open_folder(request)
+
+        self.assertEqual(HTTP_NOT_FOUND, response.status)
+
+    async def test_open_folder_content(self) -> None:
+        """
+        Test if the content of a download is revealed when it exists.
+        """
+        download = self.create_mock_download()
+        self.download_manager.get_download = Mock(return_value=download)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {}, {"infohash": "01" * 20})
+        content = Path(download.config.get_dest_dir()) / download.get_def().name
+
+        with patch.object(Path, "exists", lambda p: p == content), \
+                patch.object(DownloadsEndpoint, "_reveal_in_file_manager") as reveal:
+            response = await self.endpoint.open_folder(request)
+            response_body_json = await response_to_json(response)
+
+        self.assertEqual(200, response.status)
+        self.assertTrue(response_body_json["opened"])
+        reveal.assert_called_once_with(content)
+
+    async def test_open_folder_prefers_completed_dir(self) -> None:
+        """
+        Test if a download moved after completion is opened at its new location.
+        """
+        download = self.create_mock_download()
+        download.config.set_completed_dir(Path("done"))
+        self.download_manager.get_download = Mock(return_value=download)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {}, {"infohash": "01" * 20})
+        moved = Path("done") / download.get_def().name
+
+        with patch.object(Path, "exists", lambda p: True), \
+                patch.object(DownloadsEndpoint, "_reveal_in_file_manager") as reveal:
+            await self.endpoint.open_folder(request)
+
+        reveal.assert_called_once_with(moved)
+
+    async def test_open_folder_missing(self) -> None:
+        """
+        Test if a graceful error is returned when neither the content nor its folder exist.
+        """
+        download = self.create_mock_download()
+        self.download_manager.get_download = Mock(return_value=download)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {}, {"infohash": "01" * 20})
+
+        with patch.object(Path, "exists", lambda p: False), patch.object(Path, "is_dir", lambda p: False), \
+                patch.object(DownloadsEndpoint, "_reveal_in_file_manager") as reveal:
+            response = await self.endpoint.open_folder(request)
+
+        self.assertEqual(HTTP_NOT_FOUND, response.status)
+        reveal.assert_not_called()
+
+    async def test_open_folder_os_error(self) -> None:
+        """
+        Test if a graceful error is returned when the file manager cannot be started.
+        """
+        download = self.create_mock_download()
+        self.download_manager.get_download = Mock(return_value=download)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {}, {"infohash": "01" * 20})
+
+        with patch.object(Path, "exists", lambda p: True), \
+                patch.object(DownloadsEndpoint, "_reveal_in_file_manager", side_effect=OSError("no explorer")):
+            response = await self.endpoint.open_folder(request)
+
+        self.assertEqual(HTTP_INTERNAL_SERVER_ERROR, response.status)
+
     async def test_stream_no_download(self) -> None:
         """
         Test if a graceful error is returned when no download is found.
