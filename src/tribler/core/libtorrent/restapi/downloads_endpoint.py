@@ -1049,12 +1049,16 @@ class DownloadsEndpoint(RESTEndpoint):
         """
         is_file = path.is_file()
         if sys.platform == "win32":
+            path = Path(os.path.normpath(path))
             if is_file:
-                subprocess.Popen(["explorer", f"/select,{path}"])  # noqa: S603, S607
+                # Explorer parses its own command line: "/select," must come before the (quoted) path. Passing a list
+                # would quote the whole argument, which makes Explorer ignore it as soon as the path has a space.
+                # Windows paths cannot contain double quotes, so the path cannot break out of the quotes.
+                subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S603, S607
             else:
                 os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606
         elif sys.platform == "darwin":
-            subprocess.Popen(["open", "-R", str(path)] if is_file else ["open", str(path)])  # noqa: S603
+            subprocess.Popen(["open", "-R", str(path)] if is_file else ["open", str(path)])  # noqa: S603, S607
         else:
             subprocess.Popen(["xdg-open", str(path.parent if is_file else path)])  # noqa: S603, S607
 

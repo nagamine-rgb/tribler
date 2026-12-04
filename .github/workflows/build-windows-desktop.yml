@@ -108,6 +108,9 @@ jobs:
             if ($win) { $ok = $true; break }
           }
           try { $api = Invoke-RestMethod -Uri "http://localhost:8085/api/downloads" -Headers @{"X-Api-Key"="smoketest"}; "API OK: $($api | ConvertTo-Json -Compress)" } catch { "API FAILED: $_" }
+          python .github/desktop-smoke/make_torrents.py "$env:RUNNER_TEMP\dl test"
+          ./.github/desktop-smoke/open_folder_test.ps1 -Root "$env:RUNNER_TEMP\dl test"
+          $openFolderResult = $LASTEXITCODE
           Start-Sleep -Seconds 8
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -117,6 +120,7 @@ jobs:
           Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String | Write-Host
           Get-Process tribler -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not $ok) { Write-Error "Native Tribler window did not appear"; exit 1 }
+          if ($openFolderResult) { Write-Error "Open folder test failed"; exit 1 }
           "Native window appeared"
 
       - name: Upload installer
