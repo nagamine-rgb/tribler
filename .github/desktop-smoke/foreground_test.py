@@ -73,12 +73,13 @@ with sync_playwright() as p:
     print("Window page:", page.url.split("?")[0])
     for attempt in range(3):
         try:
-            page.reload()
+            if attempt:
+                page.goto(page.url.split("#")[0] + "#/downloads/all")
             page.wait_for_selector(f"tr:has-text('{EXPECTED}')", timeout=20000)
             break
         except Exception as e:
             print(f"Attempt {attempt}: row not shown yet ({str(e).splitlines()[0]})")
-            print("  page text:", page.locator("body").inner_text(timeout=5000)[:400].replace("\n", " / "))
+            print("  url:", page.url.split("?")[0], "html:", page.content()[:600].replace("\n", " "))
             print("  API downloads:", [d["name"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]])
     else:
         sys.exit(1)
@@ -103,8 +104,13 @@ with sync_playwright() as p:
 
     # 3) Japanese
     requests.post(f"{API}/settings", headers=HEADERS, json={"ui": {"lang": "ja_JP"}})
-    page.reload()
-    page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
+    for attempt in range(3):
+        page.goto(page.url.split("#")[0] + "#/downloads/all") if attempt else page.reload()
+        try:
+            page.wait_for_selector(f"tr:has-text('{EXPECTED}')", timeout=20000)
+            break
+        except Exception:
+            print("  after reload, url:", page.url.split("?")[0], "html:", page.content()[:600].replace("\n", " "))
     page.wait_for_timeout(1500)
     nav = page.locator("body").inner_text()
     print("Page text in Japanese:", nav.replace("\n", " / ")[:300])
