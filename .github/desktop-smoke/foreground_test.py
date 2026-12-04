@@ -56,6 +56,21 @@ def activate(hwnd: int) -> None:
     time.sleep(1)
 
 
+def real_click(page, locator) -> None:
+    """Click like a user: move the real mouse onto the element in the Tribler window and press the button."""
+    box = locator.bounding_box()
+    origin = wintypes.POINT(0, 0)
+    user32.ClientToScreen(tribler, ctypes.byref(origin))
+    scale = page.evaluate("() => window.devicePixelRatio")
+    x = int(origin.x + (box["x"] + box["width"] / 2) * scale)
+    y = int(origin.y + (box["y"] + box["height"] / 2) * scale)
+    user32.SetCursorPos(x, y)
+    time.sleep(0.2)
+    user32.mouse_event(0x0002, 0, 0, 0, 0)  # left down
+    user32.mouse_event(0x0004, 0, 0, 0, 0)  # left up
+    time.sleep(0.5)
+
+
 def close_explorers() -> None:
     for w in win32com.client.Dispatch("Shell.Application").Windows():
         try:
@@ -93,24 +108,24 @@ with sync_playwright() as p:
         sys.exit(1)
     print("pywebview API in page:", page.evaluate("() => !!(window.pywebview && window.pywebview.api && window.pywebview.api.reveal)"))
 
-    # 1) New behavior: the GUI asks the window process to open the folder (what "Open folder" does in the window).
-    #    Clicking over the DevTools protocol hangs in a WebView2 host, so call the same code path directly.
+    # 1) New behavior: with the real mouse, select the download and press the "Open folder" toolbar button
     close_explorers()
     activate(tribler)
     print("Foreground before:", repr(foreground_title()))
-    infohash = next(d["infohash"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]
-                    if d["name"] == EXPECTED)
-    revealed = page.evaluate(
-        "(ih) => fetch(`/api/downloads/${ih}/open_folder?open=0`, {method: 'PUT', headers: {'X-Api-Key': 'smoketest'}})"
-        ".then(r => r.json()).then(d => window.pywebview.api.reveal(d.path))", infohash)
-    print("window reveal() returned:", revealed)
+    real_click(page, page.locator("tr", has_text=EXPECTED).first.locator("td").nth(2))
+    folder_button = page.locator("button:has(svg.lucide-folder-open)").first
+    print("Folder button enabled:", folder_button.is_enabled())
+    real_click(page, folder_button)
     results["window"] = wait_for_explorer()
     print("Explorer windows:", [w.LocationName for w in win32com.client.Dispatch("Shell.Application").Windows()])
-    print("Foreground after opening from the window:", repr(results["window"]))
+    print("Foreground after clicking Open folder:", repr(results["window"]))
 
-    # 2) Previous behavior: the core process opens the folder
+    # 2) Previous behavior: the core process opens the folder (right after a real click in the window)
     close_explorers()
     activate(tribler)
+    real_click(page, page.locator("tr", has_text=EXPECTED).first.locator("td").nth(2))
+    infohash = next(d["infohash"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]
+                    if d["name"] == EXPECTED)
     requests.put(f"{API}/downloads/{infohash}/open_folder", headers=HEADERS)
     results["core"] = wait_for_explorer()
     print("Foreground when the core opens it (previous behavior):", repr(results["core"]))
