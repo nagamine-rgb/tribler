@@ -79,8 +79,18 @@ results = {}
 with sync_playwright() as p:
     browser = p.chromium.connect_over_cdp("http://127.0.0.1:9222")
     page = next(pg for ctx in browser.contexts for pg in ctx.pages if "/ui/" in pg.url)
-    page.goto(page.url.split("#")[0] + "#/downloads/all")
-    page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
+    print("Window page:", page.url.split("?")[0])
+    for attempt in range(3):
+        try:
+            page.reload()
+            page.wait_for_selector(f"tr:has-text('{EXPECTED}')", timeout=20000)
+            break
+        except Exception as e:
+            print(f"Attempt {attempt}: row not shown yet ({str(e).splitlines()[0]})")
+            print("  page text:", page.locator("body").inner_text(timeout=5000)[:400].replace("\n", " / "))
+            print("  API downloads:", [d["name"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]])
+    else:
+        sys.exit(1)
     print("pywebview API in page:", page.evaluate("() => !!(window.pywebview && window.pywebview.api && window.pywebview.api.reveal)"))
 
     # 1) New behavior: click "Open folder" in the window
