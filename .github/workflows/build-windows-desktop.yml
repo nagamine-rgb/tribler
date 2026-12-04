@@ -99,7 +99,7 @@ jobs:
           TSTATEDIR: ${{ runner.temp }}\tstate
           CORE_API_KEY: smoketest
           CORE_API_PORT: '8085'
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9222
+          TRIBLER_WINDOW_DEBUG_PORT: '9222'
         run: |
           pip install -q playwright pywin32 requests
           $p = Start-Process -FilePath "dist\tribler\tribler.exe" -PassThru

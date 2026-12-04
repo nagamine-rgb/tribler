@@ -72,7 +72,7 @@ tribler = find_tribler_window()
 results = {}
 
 with sync_playwright() as p:
-    browser = p.chromium.connect_over_cdp("http://localhost:9222")
+    browser = p.chromium.connect_over_cdp("http://127.0.0.1:9222")
     page = next(pg for ctx in browser.contexts for pg in ctx.pages if "/ui/" in pg.url)
     page.goto(page.url.split("#")[0] + "#/downloads/all")
     page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
@@ -102,12 +102,12 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
     page.wait_for_timeout(1500)
-    nav = page.locator("nav").first.inner_text()
-    print("Sidebar in Japanese:", nav.replace("\n", " / "))
+    nav = page.locator("body").inner_text()
+    print("Page text in Japanese:", nav.replace("\n", " / ")[:300])
     page.locator(f"text={EXPECTED}").first.click(button="right")
     print("Context menu has フォルダを開く:", page.locator("[role=menuitem]", has_text="フォルダを開く").count() == 1)
     page.keyboard.press("Escape")
-    results["japanese"] = "ダウンロード" in nav
+    results["japanese"] = "ダウンロード中" in nav and "トレントを追加" in nav
 
 ok = results["window"] == EXPECTED and results["japanese"]
 print("RESULT:", "OK" if ok else "FAIL", results)

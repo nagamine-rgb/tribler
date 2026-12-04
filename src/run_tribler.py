@@ -341,6 +341,9 @@ def run_native_window(url: str, storage_path: str) -> None:
 
     webview.settings["ALLOW_DOWNLOADS"] = True  # "Export torrent" saves a file
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    if debug_port := os.environ.get("TRIBLER_WINDOW_DEBUG_PORT"):
+        # For automated tests: lets a test drive the real window over the DevTools protocol (localhost only).
+        webview.settings["REMOTE_DEBUGGING_PORT"] = int(debug_port)
     webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(800, 500), text_select=True,
                           js_api=WindowApi())
     Path(storage_path).mkdir(parents=True, exist_ok=True)
