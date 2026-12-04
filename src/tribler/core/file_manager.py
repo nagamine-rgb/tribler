@@ -3,10 +3,13 @@ Show files and folders in the system file manager (Explorer, Finder, ...).
 """
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def _allow_any_foreground_window() -> None:
@@ -52,9 +55,14 @@ def _bring_explorer_to_front(folder: Path, timeout: float = 4.0) -> None:
                 if shown == wanted:
                     if user32.IsIconic(hwnd):
                         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                    user32.SetForegroundWindow(hwnd)
+                    ok = user32.SetForegroundWindow(hwnd)
+                    logger.info("Explorer window %s for %s: SetForegroundWindow=%s, now active=%s",
+                                hwnd, folder, ok, user32.GetForegroundWindow() == hwnd)
                     return
             time.sleep(0.15)
+        logger.warning("No Explorer window for %s appeared", folder)
+    except Exception:
+        logger.exception("Could not bring the Explorer window to the front")
     finally:
         pythoncom.CoUninitialize()
 

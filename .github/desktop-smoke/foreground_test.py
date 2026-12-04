@@ -125,6 +125,10 @@ with sync_playwright() as p:
     print("Page text in Japanese:", nav.replace("\n", " / ")[:300])
     results["japanese"] = "ダウンロード中" in nav and "トレントを追加" in nav
 
+import glob, os  # noqa: E401
+for log in glob.glob(os.path.join(os.environ.get("TSTATEDIR", "."), "**", "window.log"), recursive=True):
+    print("---", log); print(open(log, encoding="utf-8").read()[-3000:])
+
 ok = results["window"] == EXPECTED and results["japanese"]
 print("RESULT:", "OK" if ok else "FAIL", results)
 sys.exit(0 if ok else 1)

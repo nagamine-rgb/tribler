@@ -347,6 +347,8 @@ def run_native_window(url: str, storage_path: str) -> None:
     webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(800, 500), text_select=True,
                           js_api=WindowApi())
     Path(storage_path).mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.INFO, filename=str(Path(storage_path) / "window.log"), encoding="utf-8",
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # Not private: the GUI keeps column, sorting and language choices in the browser storage.
     webview.start(private_mode=False, storage_path=storage_path)
 
