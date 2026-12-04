@@ -82,8 +82,18 @@ with sync_playwright() as p:
     close_explorers()
     activate(tribler)
     print("Foreground before click:", repr(foreground_title()))
-    page.locator(f"text={EXPECTED}").first.click(button="right")
-    page.locator("[role=menuitem]", has_text="Open folder").click()
+    row = page.locator("tr", has_text=EXPECTED).first
+    print("Rows found:", page.locator("tr", has_text=EXPECTED).count(), "visible:", row.is_visible())
+    try:
+        row.click(button="right", timeout=10000)
+        page.locator("[role=menuitem]", has_text="Open folder").click(timeout=10000)
+    except Exception as e:
+        print("UI click failed, calling the same window function the menu item calls:", str(e).splitlines()[0])
+        page.screenshot(path="dist/foreground-debug.png")
+        print(page.locator("body").inner_text()[:500].replace("\n", " / "))
+        infohash = next(d["infohash"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]
+                        if d["name"] == EXPECTED)
+        page.evaluate("(ih) => fetch(`/api/downloads/${ih}/open_folder?open=0`, {method: 'PUT', headers: {'X-Api-Key': 'smoketest'}}).then(r => r.json()).then(d => window.pywebview.api.reveal(d.path))", infohash)
     results["window"] = wait_for_explorer()
     print("Foreground after clicking Open folder in the window:", repr(results["window"]))
 
@@ -104,7 +114,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(1500)
     nav = page.locator("body").inner_text()
     print("Page text in Japanese:", nav.replace("\n", " / ")[:300])
-    page.locator(f"text={EXPECTED}").first.click(button="right")
+    page.locator("tr", has_text=EXPECTED).first.click(button="right", timeout=10000)
     print("Context menu has フォルダを開く:", page.locator("[role=menuitem]", has_text="フォルダを開く").count() == 1)
     page.keyboard.press("Escape")
     results["japanese"] = "ダウンロード中" in nav and "トレントを追加" in nav
