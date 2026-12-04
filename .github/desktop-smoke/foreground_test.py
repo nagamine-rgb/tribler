@@ -42,12 +42,17 @@ def find_tribler_window() -> int:
 
 
 def activate(hwnd: int) -> None:
-    """Make the Tribler window the active one, as if the user had clicked on it."""
-    vk_menu, keyup = 0x12, 0x2
-    user32.keybd_event(vk_menu, 0, 0, 0)
-    user32.keybd_event(vk_menu, 0, keyup, 0)
+    """Make the Tribler window the active one, as if the user had clicked on it (no key presses: they hang WebView2)."""
+    if user32.GetForegroundWindow() == hwnd:
+        return
+    kernel32 = ctypes.windll.kernel32
+    fg_thread = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+    me = kernel32.GetCurrentThreadId()
+    user32.AttachThreadInput(me, fg_thread, True)
     user32.ShowWindow(hwnd, 9)
+    user32.BringWindowToTop(hwnd)
     user32.SetForegroundWindow(hwnd)
+    user32.AttachThreadInput(me, fg_thread, False)
     time.sleep(1)
 
 

@@ -94,6 +94,7 @@ jobs:
       # Smoke test: does the native window open?  #
       #############################################
       - name: Smoke test
+        timeout-minutes: 12
         shell: pwsh
         env:
           TSTATEDIR: ${{ runner.temp }}\tstate
