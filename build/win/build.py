@@ -55,7 +55,7 @@ def get_freeze_build_options():
 
     if platform.system() == 'Windows':
         # Native window (WebView2) for the GUI, see run_native_window() in run_tribler.py
-        included_packages += ["webview", "clr_loader", "pythonnet", "bottle", "proxy_tools"]
+        included_packages += ["webview", "clr_loader", "pythonnet", "bottle", "proxy_tools", "win32com", "pythoncom"]
 
     # These files will be included in the build
     included_files = [

@@ -323,7 +323,7 @@ class WindowApi:
         from tribler.core.file_manager import reveal_in_file_manager
 
         try:
-            reveal_in_file_manager(Path(path))
+            reveal_in_file_manager(Path(path), bring_to_front=True)
         except OSError:
             logger.exception("Could not show %s in the file manager", path)
             return False

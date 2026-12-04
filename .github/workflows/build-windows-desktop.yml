@@ -101,6 +101,7 @@ jobs:
           CORE_API_KEY: smoketest
           CORE_API_PORT: '8085'
           TRIBLER_WINDOW_DEBUG_PORT: '9222'
+          PYTHONIOENCODING: utf-8
         run: |
           pip install -q playwright pywin32 requests
           $p = Start-Process -FilePath "dist\tribler\tribler.exe" -PassThru
