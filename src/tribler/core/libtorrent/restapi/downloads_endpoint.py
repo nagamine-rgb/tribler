@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import logging
 import mimetypes
-import os
-import subprocess
-import sys
 from asyncio import get_event_loop, shield, to_thread
 from binascii import hexlify, unhexlify
 from pathlib import Path
@@ -19,6 +16,7 @@ from ipv8.REST.schema import schema
 from ipv8_rust_tunnels import TranscodeServer
 from marshmallow.fields import Boolean, Float, Integer, List, String
 
+from tribler.core.file_manager import reveal_in_file_manager
 from tribler.core.libtorrent.download_manager.download_config import DownloadConfig, PostHandleOp
 from tribler.core.libtorrent.download_manager.download_state import DOWNLOAD, UPLOAD, DownloadStatus
 from tribler.core.libtorrent.download_manager.stream import StreamReader
@@ -1044,23 +1042,9 @@ class DownloadsEndpoint(RESTEndpoint):
     @staticmethod
     def _reveal_in_file_manager(path: Path) -> None:
         """
-        Open the system file manager at the given path. Files are shown selected inside their folder.
-        Arguments are passed as a list (no shell), so the path can never be interpreted as a command.
+        Open the system file manager at the given path.
         """
-        is_file = path.is_file()
-        if sys.platform == "win32":
-            path = Path(os.path.normpath(path))
-            if is_file:
-                # Explorer parses its own command line: "/select," must come before the (quoted) path. Passing a list
-                # would quote the whole argument, which makes Explorer ignore it as soon as the path has a space.
-                # Windows paths cannot contain double quotes, so the path cannot break out of the quotes.
-                subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S603, S607
-            else:
-                os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", "-R", str(path)] if is_file else ["open", str(path)])  # noqa: S603, S607
-        else:
-            subprocess.Popen(["xdg-open", str(path.parent if is_file else path)])  # noqa: S603, S607
+        reveal_in_file_manager(path)
 
     @docs(
         tags=["Libtorrent"],
@@ -1071,6 +1055,12 @@ class DownloadsEndpoint(RESTEndpoint):
             "description": "Infohash of the download whose folder should be opened",
             "type": "string",
             "required": True
+        }, {
+            "in": "query",
+            "name": "open",
+            "description": "Set to 0 to only return the path, e.g., to let the GUI window open it itself",
+            "type": "integer",
+            "required": False
         }],
         responses={
             200: {"schema": schema(OpenFolderResponse={"opened": Boolean, "path": String})},
@@ -1090,6 +1080,9 @@ class DownloadsEndpoint(RESTEndpoint):
         path = self._find_content_path(download)
         if path is None:
             return DownloadsEndpoint.return_404("the download folder does not exist")
+
+        if request.query.get("open", "1") in ("0", "false"):
+            return RESTResponse({"opened": False, "path": str(path)})
 
         try:
             self._reveal_in_file_manager(path)

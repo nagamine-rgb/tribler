@@ -867,6 +867,25 @@ class TestDownloadsEndpoint(TestBase):
 
         reveal.assert_called_once_with(moved)
 
+    async def test_open_folder_locate_only(self) -> None:
+        """
+        Test if open=0 only returns the path, so the GUI window can open it itself.
+        """
+        download = self.create_mock_download()
+        self.download_manager.get_download = Mock(return_value=download)
+        request = MockRequest(f"/api/downloads/{'01' * 20}/open_folder", "PUT", {"open": "0"}, {"infohash": "01" * 20})
+        content = Path(download.config.get_dest_dir()) / download.get_def().name
+
+        with patch.object(Path, "exists", lambda p: p == content), \
+                patch.object(DownloadsEndpoint, "_reveal_in_file_manager") as reveal:
+            response = await self.endpoint.open_folder(request)
+            response_body_json = await response_to_json(response)
+
+        self.assertEqual(200, response.status)
+        self.assertFalse(response_body_json["opened"])
+        self.assertEqual(str(content), response_body_json["path"])
+        reveal.assert_not_called()
+
     async def test_open_folder_missing(self) -> None:
         """
         Test if a graceful error is returned when neither the content nor its folder exist.

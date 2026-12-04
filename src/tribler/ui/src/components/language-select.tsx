@@ -12,9 +12,17 @@ const LanguageSelect = () => {
     const {t, i18n} = useTranslation();
 
     useEffect(() => {
-        const lng = triblerService.guiSettings.lang ?? "en_US";
-        setLanguage(lng);
-        i18n.changeLanguage(lng);
+        const saved = triblerService.guiSettings.lang;
+        if (saved) {
+            setLanguage(saved);
+            i18n.changeLanguage(saved);
+        } else if (navigator.language.toLowerCase().startsWith("ja")) {
+            // No language chosen yet and the system is Japanese: use Japanese (also for the tray menu).
+            changeLanguage("ja_JP");
+        } else {
+            setLanguage("en_US");
+            i18n.changeLanguage("en_US");
+        }
     }, []);
 
     const changeLanguage = async (lng: string) => {
@@ -41,6 +49,7 @@ const LanguageSelect = () => {
                 <DropdownMenuItem onClick={() => changeLanguage("en_US")}>en</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => changeLanguage("es_ES")}>es</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => changeLanguage("hi_IN")}>hi</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => changeLanguage("ja_JP")}>ja</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => changeLanguage("ko_KR")}>ko</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => changeLanguage("pt_BR")}>pt</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => changeLanguage("ru_RU")}>ru</DropdownMenuItem>

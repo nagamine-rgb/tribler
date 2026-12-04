@@ -1,0 +1,114 @@
+"""
+Click "Open folder" in the real Tribler window (WebView2, driven over the DevTools protocol) and check that the
+Explorer window comes to the FRONT. For comparison, also let the core open it (the previous behavior).
+Also checks that the Japanese translation loads in the real window.
+"""
+import ctypes
+import sys
+import time
+from ctypes import wintypes
+
+import requests
+import win32com.client
+from playwright.sync_api import sync_playwright
+
+user32 = ctypes.windll.user32
+API = "http://localhost:8085/api"
+HEADERS = {"X-Api-Key": "smoketest"}
+EXPECTED = "My Show [1080p]"
+
+
+def window_title(hwnd: int) -> str:
+    buf = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, buf, 512)
+    return buf.value
+
+
+def foreground_title() -> str:
+    return window_title(user32.GetForegroundWindow())
+
+
+def find_tribler_window() -> int:
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        if window_title(hwnd) == "Tribler" and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found[0]
+
+
+def activate(hwnd: int) -> None:
+    """Make the Tribler window the active one, as if the user had clicked on it."""
+    vk_menu, keyup = 0x12, 0x2
+    user32.keybd_event(vk_menu, 0, 0, 0)
+    user32.keybd_event(vk_menu, 0, keyup, 0)
+    user32.ShowWindow(hwnd, 9)
+    user32.SetForegroundWindow(hwnd)
+    time.sleep(1)
+
+
+def close_explorers() -> None:
+    for w in win32com.client.Dispatch("Shell.Application").Windows():
+        try:
+            w.Quit()
+        except Exception:
+            pass
+    time.sleep(1.5)
+
+
+def wait_for_explorer() -> str:
+    for _ in range(10):
+        time.sleep(1)
+        if foreground_title() == EXPECTED:
+            break
+    return foreground_title()
+
+
+tribler = find_tribler_window()
+results = {}
+
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp("http://localhost:9222")
+    page = next(pg for ctx in browser.contexts for pg in ctx.pages if "/ui/" in pg.url)
+    page.goto(page.url.split("#")[0] + "#/downloads/all")
+    page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
+    print("pywebview API in page:", page.evaluate("() => !!(window.pywebview && window.pywebview.api && window.pywebview.api.reveal)"))
+
+    # 1) New behavior: click "Open folder" in the window
+    close_explorers()
+    activate(tribler)
+    print("Foreground before click:", repr(foreground_title()))
+    page.locator(f"text={EXPECTED}").first.click(button="right")
+    page.locator("[role=menuitem]", has_text="Open folder").click()
+    results["window"] = wait_for_explorer()
+    print("Foreground after clicking Open folder in the window:", repr(results["window"]))
+
+    # 2) Previous behavior: the core process opens the folder
+    close_explorers()
+    activate(tribler)
+    infohash = next(d["infohash"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]
+                    if d["name"] == EXPECTED)
+    requests.put(f"{API}/downloads/{infohash}/open_folder", headers=HEADERS)
+    results["core"] = wait_for_explorer()
+    print("Foreground when the core opens it (previous behavior):", repr(results["core"]))
+    close_explorers()
+
+    # 3) Japanese
+    requests.post(f"{API}/settings", headers=HEADERS, json={"ui": {"lang": "ja_JP"}})
+    page.reload()
+    page.wait_for_selector(f"text={EXPECTED}", timeout=30000)
+    page.wait_for_timeout(1500)
+    nav = page.locator("nav").first.inner_text()
+    print("Sidebar in Japanese:", nav.replace("\n", " / "))
+    page.locator(f"text={EXPECTED}").first.click(button="right")
+    print("Context menu has フォルダを開く:", page.locator("[role=menuitem]", has_text="フォルダを開く").count() == 1)
+    page.keyboard.press("Escape")
+    results["japanese"] = "ダウンロード" in nav
+
+ok = results["window"] == EXPECTED and results["japanese"]
+print("RESULT:", "OK" if ok else "FAIL", results)
+sys.exit(0 if ok else 1)

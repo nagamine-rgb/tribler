@@ -308,6 +308,28 @@ def focus_existing_window() -> bool:
 _window_mutex = None
 
 
+class WindowApi:
+    """
+    Functions the GUI can call in the window process (as ``window.pywebview.api.<name>``).
+    """
+
+    def reveal(self, path: str) -> bool:
+        """
+        Show a file or folder in the file manager.
+
+        Done here rather than in the core: Windows only lets the process that owns the active window bring a new
+        window (Explorer) to the front. Started from the core, Explorer opens behind the Tribler window.
+        """
+        from tribler.core.file_manager import reveal_in_file_manager
+
+        try:
+            reveal_in_file_manager(Path(path))
+        except OSError:
+            logger.exception("Could not show %s in the file manager", path)
+            return False
+        return True
+
+
 def run_native_window(url: str, storage_path: str) -> None:
     """
     Show the web GUI in a native window (WebView2 on Windows). Blocks until the window is closed.
@@ -319,7 +341,8 @@ def run_native_window(url: str, storage_path: str) -> None:
 
     webview.settings["ALLOW_DOWNLOADS"] = True  # "Export torrent" saves a file
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(800, 500), text_select=True)
+    webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(800, 500), text_select=True,
+                          js_api=WindowApi())
     Path(storage_path).mkdir(parents=True, exist_ok=True)
     # Not private: the GUI keeps column, sorting and language choices in the browser storage.
     webview.start(private_mode=False, storage_path=storage_path)

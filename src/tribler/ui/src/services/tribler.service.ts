@@ -194,6 +194,13 @@ export class TriblerService {
 
     async openDownloadFolder(infohash: string): Promise<undefined | ErrorDict | boolean> {
         try {
+            // In the native window, let the window process open the folder so it comes to the front.
+            // (Windows keeps windows opened by the background core process behind the active window.)
+            const windowApi = (window as any).pywebview?.api;
+            if (windowApi?.reveal) {
+                const located = await this.http.put(`/downloads/${infohash}/open_folder`, null, {params: {open: 0}});
+                if (await windowApi.reveal(located.data.path)) return true;
+            }
             return (await this.http.put(`/downloads/${infohash}/open_folder`)).data.opened;
         } catch (error) {
             return formatAxiosError(error as Error | AxiosError);
