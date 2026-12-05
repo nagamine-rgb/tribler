@@ -71,6 +71,9 @@ with sync_playwright() as p:
     browser = p.chromium.connect_over_cdp("http://127.0.0.1:9222")
     page = next(pg for ctx in browser.contexts for pg in ctx.pages if "/ui/" in pg.url)
     print("Window page:", page.url.split("?")[0])
+    page.on("console", lambda m: print("  console:", m.type, m.text[:300]))
+    page.on("requestfailed", lambda r: print("  request failed:", r.url[:150], r.failure))
+    page.on("response", lambda r: r.status >= 400 and print("  HTTP", r.status, r.url[:150]))
     for attempt in range(3):
         try:
             if attempt:
@@ -79,7 +82,9 @@ with sync_playwright() as p:
             break
         except Exception as e:
             print(f"Attempt {attempt}: row not shown yet ({str(e).splitlines()[0]})")
-            print("  url:", page.url.split("?")[0], "html:", page.content()[:600].replace("\n", " "))
+            print("  root:", page.evaluate("() => document.getElementById('root').innerHTML.slice(0, 300)"))
+            print("  locale fetch:", page.evaluate("() => fetch('/locales/en_US.json').then(r => r.status).catch(e => String(e))"))
+            print("  api fetch:", page.evaluate("() => fetch('/api/settings', {headers: {'X-Api-Key': 'smoketest'}}).then(r => r.status).catch(e => String(e))"))
             print("  API downloads:", [d["name"] for d in requests.get(f"{API}/downloads", headers=HEADERS).json()["downloads"]])
     else:
         sys.exit(1)
