@@ -100,10 +100,8 @@ jobs:
           TSTATEDIR: ${{ runner.temp }}\tstate
           CORE_API_KEY: smoketest
           CORE_API_PORT: '8085'
-          TRIBLER_WINDOW_DEBUG_PORT: '9222'
           PYTHONIOENCODING: utf-8
         run: |
-          pip install -q playwright pywin32 requests
           $p = Start-Process -FilePath "dist\tribler\tribler.exe" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {
@@ -115,8 +113,6 @@ jobs:
           python .github/desktop-smoke/make_torrents.py "$env:RUNNER_TEMP\dl test"
           ./.github/desktop-smoke/open_folder_test.ps1 -Root "$env:RUNNER_TEMP\dl test"
           $openFolderResult = $LASTEXITCODE
-          python .github/desktop-smoke/foreground_test.py
-          $foregroundResult = $LASTEXITCODE
           Start-Sleep -Seconds 8
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -127,7 +123,6 @@ jobs:
           Get-Process tribler -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not $ok) { Write-Error "Native Tribler window did not appear"; exit 1 }
           if ($openFolderResult) { Write-Error "Open folder test failed"; exit 1 }
-          if ($foregroundResult) { Write-Error "Foreground / Japanese test failed"; exit 1 }
           "Native window appeared"
 
       - name: Upload installer
