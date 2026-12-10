@@ -463,5 +463,6 @@
     "PhoneAccessHideKey": "キーを隠す",
     "PhoneAccessKeyWarning": "このアドレスには秘密のAPIキーが含まれています。これを知っていて、あなたのTailscaleネットワークに入れる人は、Triblerを操作できます。人に教えないでください。",
     "Copy": "コピー",
-    "Copied": "コピーしました。"
+    "Copied": "コピーしました。",
+    "ConnectionFailedHelpPhone": "パソコンのTriblerが起動していないか、このスマホにキーが保存されていません。\nパソコンでTriblerを起動するか、「設定 → スマホから操作」のQRコードをもう一度読み取ってください。"
 }

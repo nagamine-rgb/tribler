@@ -463,5 +463,6 @@
     "PhoneAccessHideKey": "Hide key",
     "PhoneAccessKeyWarning": "The address contains your secret API key: anyone with it and access to your Tailscale network can control Tribler. Don't share it.",
     "Copy": "Copy",
-    "Copied": "Copied."
+    "Copied": "Copied.",
+    "ConnectionFailedHelpPhone": "Tribler is not running, or this phone has no access key.\nStart Tribler on your computer, or scan the QR code in Settings > Phone access again."
 }

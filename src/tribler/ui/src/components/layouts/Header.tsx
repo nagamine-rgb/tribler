@@ -53,6 +53,9 @@ function formatShutdownState(state: string, t: TFunction) {
     });
 }
 
+const API_KEY_COOKIE_DAYS = 365;
+const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
 export function Header() {
     const [online, setOnline] = useState<boolean>(true);
     const [shutdownLogs, setShutdownLogs] = useState<string[]>([]);
@@ -70,9 +73,14 @@ export function Header() {
 
     useEffect(() => {
         const key = searchParams.get("key");
+        if (!key) {
+            // Keep the key for a year after the last visit, so a bookmark (e.g., on a phone) keeps working.
+            const current = Cookies.get("api_key");
+            if (current) Cookies.set("api_key", current, {sameSite: "strict", expires: API_KEY_COOKIE_DAYS});
+        }
         if (key) {
             const oldKey = Cookies.get("api_key");
-            Cookies.set("api_key", key, {sameSite: "strict"});
+            Cookies.set("api_key", key, {sameSite: "strict", expires: API_KEY_COOKIE_DAYS});
             searchParams.delete("key");
             setSearchParams(searchParams);
             if (key !== oldKey) {
@@ -135,7 +143,7 @@ export function Header() {
 
                         {!online && shutdownLogs.length === 0 ? (
                             <DialogDescription className="whitespace-pre-line text-center text-xs">
-                                {t("ConnectionFailedHelp")}
+                                {isLocalHost ? t("ConnectionFailedHelp") : t("ConnectionFailedHelpPhone")}
                             </DialogDescription>
                         ) : (
                             <ScrollArea className="max-h-[380px]">
