@@ -157,18 +157,19 @@ export function Header() {
             </Dialog>
 
             <header className="sticky top-0 z-50 w-full border-b">
-                <div className="container px-4 md:px-8 flex h-14 items-center">
+                <div className="container px-4 md:px-8 flex flex-wrap md:flex-nowrap md:h-14 items-center">
                     <div className="mr-4 hidden md:flex">
                         <NavLink to="/" className="mr-6 flex items-center space-x-2">
                             <Icons.logo className="h-8 w-6 text-tribler pt-1" />
                             <span className="font-bold text-2xl text-tribler">{appConfig.name}</span>
                         </NavLink>
                     </div>
-                    <a href="/" className="mr-6 flex items-center space-x-2 md:hidden">
+                    <a href="/" className="mr-6 flex h-14 items-center space-x-2 md:hidden">
                         <Icons.logo className="h-6 w-6" />
                         <span className="font-bold inline-block">{appConfig.name}</span>
                     </a>
-                    <div className="container pt-2 px-4 md:px-8 flex h-14 items-stretch">
+                    {/* On phones the search box gets its own row below the logo and buttons. */}
+                    <div className="order-last w-full pb-2 md:order-none md:w-auto container md:pt-2 px-0 md:px-8 flex md:h-14 items-stretch min-w-0">
                         <Search />
                     </div>
                     {/* right */}
@@ -181,7 +182,7 @@ export function Header() {
                                 <Button
                                     aria-label={t("Restart")}
                                     variant="ghost"
-                                    className="w-9 px-0"
+                                    className="w-9 px-0 hidden md:inline-flex"
                                     onClick={() => {
                                         triblerService.shutdown(true).then((response) => {
                                             if (response === undefined) {
@@ -200,7 +201,7 @@ export function Header() {
                                 <Button
                                     aria-label={t("Shutdown")}
                                     variant="ghost"
-                                    className="w-9 px-0"
+                                    className="w-9 px-0 hidden md:inline-flex"
                                     onClick={() => {
                                         triblerService.shutdown(false).then((response) => {
                                             if (response === undefined) {

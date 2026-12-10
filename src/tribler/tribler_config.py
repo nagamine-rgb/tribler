@@ -110,6 +110,8 @@ class ApiConfig(TypedDict):
     https_certfile: str
     http_port_running: int
     https_port_running: int
+    remote_enabled: bool
+    remote_port: int
 
 
 class ContentDiscoveryCommunityConfig(TypedDict):
@@ -304,6 +306,9 @@ DEFAULT_CONFIG = TriblerConfig(
         # Ports currently in-use. Used by run_tribler.py to detect duplicate sessions.
         http_port_running=0,
         https_port_running=0,
+        # Phone access over Tailscale: the GUI/API is also served on this device's Tailscale addresses only.
+        remote_enabled=False,
+        remote_port=52194,
     ),
     headless=False,
     start_minimized=False,

@@ -37,6 +37,7 @@ from tribler.core.restapi.events_endpoint import EventsEndpoint
 from tribler.core.restapi.file_endpoint import FileEndpoint
 from tribler.core.restapi.ipv8_endpoint import IPv8RootEndpoint
 from tribler.core.restapi.logging_endpoint import LoggingEndpoint
+from tribler.core.restapi.remote_access import RemoteAccessEndpoint
 from tribler.core.restapi.rest_manager import RESTManager
 from tribler.core.restapi.settings_endpoint import SettingsEndpoint
 from tribler.core.restapi.shutdown_endpoint import ShutdownEndpoint
@@ -162,6 +163,7 @@ class Session:
         self.rest_manager.add_endpoint(IPv8RootEndpoint())
         self.rest_manager.add_endpoint(LibTorrentEndpoint(self.download_manager))
         self.rest_manager.add_endpoint(SettingsEndpoint(self.config, self.download_manager))
+        self.rest_manager.add_endpoint(RemoteAccessEndpoint(self.rest_manager, self.config))
         self.rest_manager.add_endpoint(ShutdownEndpoint(self))
         self.rest_manager.add_endpoint(StatisticsEndpoint())
         self.rest_manager.add_endpoint(TorrentInfoEndpoint(self.download_manager))

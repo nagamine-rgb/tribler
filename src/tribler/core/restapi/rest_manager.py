@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import ssl
 import traceback
@@ -24,7 +25,6 @@ from tribler.core.restapi.rest_endpoint import (
 )
 
 if TYPE_CHECKING:
-    import asyncio
     from asyncio.base_events import Server
     from collections.abc import Awaitable, Callable
 
@@ -183,6 +183,9 @@ class RESTManager:
         self.runner: web.AppRunner | None = None
         self.site: web.TCPSite | None = None
         self.site_https: web.TCPSite | None = None
+        self.sites_remote: list[web.TCPSite] = []
+        self.remote_error: str | None = None
+        self._remote_watch: asyncio.Task | None = None
         self.config = config
         self.state_dir = config.get("state_dir")
 
@@ -257,6 +260,10 @@ class RESTManager:
             self._logger.info("Https enabled")
             await self.start_https_site(self.runner)
 
+        if self.config.get("api/remote_enabled"):
+            await self.start_remote_sites()
+        self._remote_watch = asyncio.ensure_future(self._watch_remote_access())
+
         api_port = self.get_api_port()
         self._logger.info("Swagger docs: http://%s:%d/docs", self.http_host, api_port)
         self._logger.info("Swagger JSON: http://%s:%d/docs/swagger.json", self.http_host, api_port)
@@ -283,6 +290,60 @@ class RESTManager:
 
         self._logger.info("HTTP REST API server started on port %d", self.get_api_port())
 
+    @property
+    def remote_addresses(self) -> list[str]:
+        """
+        The Tailscale addresses the GUI is currently served on for phone access.
+        """
+        return [cast("str", site._host) for site in self.sites_remote]  # noqa: SLF001
+
+    async def start_remote_sites(self) -> None:
+        """
+        Serve the GUI and API on this device's Tailscale addresses (phone access). Never on other addresses.
+        """
+        from tribler.core.restapi.remote_access import find_tailscale_addresses  # noqa: PLC0415
+
+        await self.stop_remote_sites()
+        if self.runner is None:
+            return
+        port = self.config.get("api/remote_port")
+        self.remote_error = None
+        for address in find_tailscale_addresses():
+            site = web.TCPSite(self.runner, address, port, shutdown_timeout=self.shutdown_timeout)
+            try:
+                await site.start()
+            except OSError as e:
+                self._logger.warning("Can't serve phone access on %s:%d: %s", address, port, e)
+                self.remote_error = f"port_in_use:{port}"
+                continue
+            self.sites_remote.append(site)
+            self._logger.info("Phone access: serving on http://%s:%d", address, port)
+
+    async def _watch_remote_access(self, interval: float = 60.0) -> None:
+        """
+        Tailscale may start after Tribler, or this device may get a new Tailscale address: keep phone access working.
+        """
+        from tribler.core.restapi.remote_access import find_tailscale_addresses  # noqa: PLC0415
+
+        while True:
+            await asyncio.sleep(interval)
+            if not self.config.get("api/remote_enabled"):
+                continue
+            try:
+                current = await asyncio.get_running_loop().run_in_executor(None, find_tailscale_addresses)
+                if sorted(current) != sorted(self.remote_addresses):
+                    await self.start_remote_sites()
+            except Exception:
+                self._logger.exception("Phone access check failed")
+
+    async def stop_remote_sites(self) -> None:
+        """
+        Stop serving phone access.
+        """
+        for site in self.sites_remote:
+            await site.stop()
+        self.sites_remote = []
+
     async def start_https_site(self, runner: web.AppRunner) -> None:
         """
         Start serving HTTPS requests.
@@ -305,6 +366,8 @@ class RESTManager:
         Clean up all the REST endpoints and connections.
         """
         self._logger.info("Stopping...")
+        if self._remote_watch is not None:
+            self._remote_watch.cancel()
         if self.runner:
             await self.runner.cleanup()
         for endpoint in self.root_endpoint.endpoints.values():

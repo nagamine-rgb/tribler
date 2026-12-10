@@ -95,6 +95,10 @@ export const sideMenu: NavItemWithChildren[] = [
                 title: "UserInterface",
                 to: "/settings/interface",
             },
+            {
+                title: "PhoneAccess",
+                to: "/settings/phone",
+            },
         ],
     },
     {

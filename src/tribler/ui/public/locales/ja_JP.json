@@ -450,5 +450,18 @@
     "Quit": "終了",
     "Loading": "読み込み中...",
     "OpenFolder": "フォルダを開く",
-    "ToastErrorOpenFolder": "フォルダを開けませんでした。"
+    "ToastErrorOpenFolder": "フォルダを開けませんでした。",
+    "PhoneAccess": "スマホから操作",
+    "PhoneAccessIntro": "自宅でも外出先でも、スマホからダウンロードの確認や停止・再開ができます。\nTailscale（自分の機器同士だけをつなぐ無料のプライベートネットワーク）を使います。Tailscaleに同じアカウントでログインしている機器からしかアクセスできず、インターネットには公開されません。",
+    "PhoneAccessEnable": "スマホからのアクセスを許可する（Tailscale経由）",
+    "PhoneAccessOnlyHere": "スマホからの操作のオン/オフは、Triblerが動いているパソコンでしか変更できません。",
+    "PhoneAccessNoTailscale": "このパソコンでTailscaleが見つかりません。このパソコンとスマホの両方にTailscaleを入れて、同じアカウントでログインしてください。Tailscaleが動き出すと、自動で使えるようになります。",
+    "PhoneAccessPortInUse": "ポート {{port}} は別のプログラムが使っています。別のポートを選んでください。",
+    "PhoneAccessScan": "スマホのカメラでこのコードを読み取ってください（スマホのTailscaleをオンにしておく必要があります）：",
+    "PhoneAccessOrOpen": "または、スマホでこのアドレスを開いてください：",
+    "PhoneAccessShowKey": "キーを表示",
+    "PhoneAccessHideKey": "キーを隠す",
+    "PhoneAccessKeyWarning": "このアドレスには秘密のAPIキーが含まれています。これを知っていて、あなたのTailscaleネットワークに入れる人は、Triblerを操作できます。人に教えないでください。",
+    "Copy": "コピー",
+    "Copied": "コピーしました。"
 }

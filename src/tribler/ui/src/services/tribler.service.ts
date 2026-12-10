@@ -16,6 +16,14 @@ const OnError = (event: MessageEvent) => {
     handleHTTPError(new Error(data.traceback));
 };
 
+export interface RemoteAccessStatus {
+    enabled: boolean;
+    port: number;
+    addresses: string[];
+    urls: string[];
+    problem: string | null;
+}
+
 export class TriblerService {
     private http: AxiosInstance;
     private baseURL = "/api";
@@ -187,6 +195,22 @@ export class TriblerService {
     async recheckDownload(infohash: string): Promise<undefined | ErrorDict | boolean> {
         try {
             return (await this.http.patch(`/downloads/${infohash}`, {state: "recheck"})).data.modified;
+        } catch (error) {
+            return formatAxiosError(error as Error | AxiosError);
+        }
+    }
+
+    async getRemoteAccess(): Promise<undefined | ErrorDict | RemoteAccessStatus> {
+        try {
+            return (await this.http.get("/remote_access")).data;
+        } catch (error) {
+            return formatAxiosError(error as Error | AxiosError);
+        }
+    }
+
+    async setRemoteAccess(changes: {enabled?: boolean; port?: number}): Promise<undefined | ErrorDict | RemoteAccessStatus> {
+        try {
+            return (await this.http.post("/remote_access", changes)).data;
         } catch (error) {
             return formatAxiosError(error as Error | AxiosError);
         }

@@ -450,5 +450,18 @@
     "Quit": "Quit",
     "Loading": "Loading...",
     "OpenFolder": "Open folder",
-    "ToastErrorOpenFolder": "Failed to open folder."
+    "ToastErrorOpenFolder": "Failed to open folder.",
+    "PhoneAccess": "Phone access",
+    "PhoneAccessIntro": "Check and control your downloads from your phone, at home or on the go.\nThis uses Tailscale, a free private network between your own devices: Tribler is only reachable from devices signed in to your Tailscale account, never from the internet.",
+    "PhoneAccessEnable": "Allow access from my phone (over Tailscale)",
+    "PhoneAccessOnlyHere": "Phone access can only be turned on or off on the computer running Tribler.",
+    "PhoneAccessNoTailscale": "Tailscale was not found on this computer. Install Tailscale on this computer and on your phone, and sign in to the same account on both. Phone access starts automatically once Tailscale is running.",
+    "PhoneAccessPortInUse": "Port {{port}} is already in use by another program. Choose a different port.",
+    "PhoneAccessScan": "Scan this code with your phone's camera (Tailscale must be on on the phone):",
+    "PhoneAccessOrOpen": "Or open this address on your phone:",
+    "PhoneAccessShowKey": "Show key",
+    "PhoneAccessHideKey": "Hide key",
+    "PhoneAccessKeyWarning": "The address contains your secret API key: anyone with it and access to your Tailscale network can control Tribler. Don't share it.",
+    "Copy": "Copy",
+    "Copied": "Copied."
 }

@@ -33,6 +33,7 @@ import Asyncio from "./pages/Debug/Asyncio";
 import AutoCorrect from "./pages/Debug/AutoCorrect";
 import Popularity from "./pages/Debug/Popularity";
 import Interface from "./pages/Settings/Interface";
+import PhoneAccess from "./pages/Settings/PhoneAccess";
 import VideoPlayer from "./pages/Videoplayer";
 
 var raiseUnhandledError: (reason?: any) => void;
@@ -132,6 +133,10 @@ export const router = createHashRouter([
             {
                 path: "settings/interface",
                 element: <Interface />,
+            },
+            {
+                path: "settings/phone",
+                element: <PhoneAccess />,
             },
             {
                 path: "stream/:infohash/:file?",

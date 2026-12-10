@@ -20,6 +20,8 @@ import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {Button} from "@/components/ui/button";
 import {Bot, XIcon} from "lucide-react";
 import {EasyTooltip} from "@/components/ui/tooltip";
+import {useIsMobile} from "@/hooks/useIsMobile";
+import MobileList from "./MobileList";
 
 export const filterAll = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 export const filterDownloading = [3];
@@ -303,6 +305,7 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
     const {t} = useTranslation();
     const location = useLocation();
 
+    const isMobile = useIsMobile();
     const [filters, setFilters] = useState<{id: string; value: string}[]>([]);
     const [allDownloads, setAllDownloads] = useState<Download[]>(downloadsCache ?? []);
     const [loaded, setLoaded] = useState<boolean>(downloadsCache !== undefined);
@@ -429,6 +432,27 @@ export default function Downloads({statusFilter}: {statusFilter: number[]}) {
 
     // We're not getting resize event for elements within ResizeablePanel, so we track the ResizablePanel itself.
     const parentRect = useResizeObserver({element: document.querySelector("#download-list")});
+
+    if (isMobile) {
+        // Phones: big cards and buttons instead of a wide table.
+        const nameFilter = (filters.find((filter) => filter.id == "name")?.value ?? "").toLowerCase();
+        return (
+            <div className="w-full">
+                <div className="px-3 pt-3">
+                    <Input
+                        value={filters.find((filter) => filter.id == "name")?.value ?? ""}
+                        placeholder={t("FilterByName")}
+                        onChange={(event) => setFilters([{id: "name", value: event.target.value}])}
+                    />
+                </div>
+                <MobileList
+                    downloads={downloads.filter((d) => d.name.toLowerCase().includes(nameFilter))}
+                    loaded={loaded}
+                    onChanged={refreshAfterAction}
+                />
+            </div>
+        );
+    }
 
     return (
         <ResizablePanelGroup direction="vertical">
